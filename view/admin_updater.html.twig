@@ -134,8 +134,8 @@
                     <button type="button" class="btn btn-primary btn-sm" id="btn-check-updates">
                         <i class="fa fa-search"></i> Comprobar actualizaciones
                     </button>
-                    <button type="button" class="btn btn-default btn-sm" id="btn-resync-schema" title="Re-ejecuta la creación de tablas de los plugins instalados sin descargarlos. Útil cuando un plugin instaló su código pero sus tablas nunca se crearon.">
-                        <i class="fa fa-database"></i> Re-sincronizar esquema
+                    <button type="button" class="btn btn-default btn-sm" id="btn-review-integrity" title="Tras actualizar: revisa sin cambiar nada el esquema de la BD (núcleo y plugins activos) y los datos que cada plugin sabe comprobar; después puedes corregir.">
+                        <i class="fa fa-stethoscope"></i> Revisar y corregir
                     </button>
                     <span id="updates-check-spinner" style="display: none; margin-left: 10px;">
                         <i class="fa fa-spinner fa-spin"></i> Consultando repositorios remotos…
@@ -556,57 +556,75 @@ $(document).ready(function() {
         });
     }
 
-    function resyncPluginSchemas() {
-        $('#updates-check-results').prepend(
-            '<div class="alert alert-info" id="resync-schema-progress">'
-            + '<i class="fa fa-spinner fa-spin"></i> Re-sincronizando esquemas de los plugins instalados…'
-            + '</div>'
-        );
+    function renderIntegrityReport(items, afterRepair) {
+        $('#integrity-report').remove();
+        var html = '<div class="panel panel-default" id="integrity-report"><div class="panel-heading"><strong>Revisión de integridad</strong></div><div class="panel-body">';
+        if (!items.length) {
+            html += '<div class="alert alert-success" style="margin:0"><i class="fa fa-check"></i> '
+                + (afterRepair ? 'Corregido: no queda nada pendiente.' : 'Todo cuadra: esquema y datos al día.') + '</div>';
+        } else {
+            if (afterRepair) {
+                html += '<div class="alert alert-warning">Tras corregir sigue quedando esto; revísalo a mano.</div>';
+            }
+            html += '<table class="table table-condensed"><thead><tr><th>Origen</th><th>Tipo</th><th>Tabla</th><th>Detalle</th></tr></thead><tbody>';
+            $.each(items, function(i, it) {
+                html += '<tr><td>' + escapeHtml(it.origen) + '</td><td>' + escapeHtml(it.tipo) + '</td><td>' + escapeHtml(it.tabla || '')
+                    + '</td><td>' + escapeHtml(it.mensaje)
+                    + (it.sql ? '<pre style="margin:4px 0 0;white-space:pre-wrap">' + escapeHtml(it.sql) + '</pre>' : '') + '</td></tr>';
+            });
+            html += '</tbody></table>';
+            if (!afterRepair) {
+                html += '<p>«Corregir» sincroniza las tablas del núcleo y de los plugins activos y ejecuta sus migraciones. Haz antes una copia de seguridad.</p>'
+                    + '<button type="button" class="btn btn-warning btn-sm" id="btn-repair-integrity"><i class="fa fa-wrench"></i> Corregir</button>';
+            }
+        }
+        html += '</div></div>';
+        $('#updates-check-results').prepend(html);
+    }
 
+    function reviewIntegrity(afterRepair, repairMessages) {
+        $('#integrity-report').remove();
+        $('#updates-check-results').prepend('<div class="alert alert-info" id="integrity-report"><i class="fa fa-spinner fa-spin"></i> Revisando…</div>');
         $.ajax({
-            url: updaterBaseUrl + '&action=resync_plugin_schema&ajax=1',
+            url: updaterBaseUrl + '&action=review_integrity&ajax=1',
             type: 'POST',
             dataType: 'json',
-            data: {
-                _csrf_token: csrfToken
-            },
+            data: { _csrf_token: csrfToken },
             timeout: 300000,
             success: function(response) {
-                $('#resync-schema-progress').remove();
-
-                if (response && response.success) {
-                    var message = response.message || 'Esquema sincronizado correctamente.';
-                    if (response.failed && response.failed.length) {
-                        message += ' No se pudieron sincronizar: ' + response.failed.join(', ') + '.';
-                    }
-                    $('#updates-check-results').prepend(
-                        '<div class="alert alert-success"><i class="fa fa-check"></i> ' + escapeHtml(message) + '</div>'
-                    );
-                } else {
-                    var errorMessage = (response && response.message)
-                        ? response.message
-                        : 'No se pudo re-sincronizar el esquema.';
-                    $('#updates-check-results').prepend(
-                        '<div class="alert alert-danger"><i class="fa fa-exclamation-triangle"></i> '
-                        + escapeHtml(errorMessage) + '</div>'
-                    );
-                    if (response && response.failed && response.failed.length) {
-                        $('#updates-check-results').prepend(
-                            '<div class="alert alert-warning"><i class="fa fa-exclamation-triangle"></i> '
-                            + 'Fallaron: ' + escapeHtml(response.failed.join(', ')) + '</div>'
-                        );
-                    }
+                if (!response || !response.success) {
+                    $('#integrity-report').replaceWith('<div class="alert alert-danger" id="integrity-report">'
+                        + escapeHtml((response && response.message) || 'No se pudo revisar.') + '</div>');
+                    return;
                 }
+                renderIntegrityReport(response.items || [], afterRepair);
+                $.each(repairMessages || [], function(i, m) {
+                    $('#integrity-report .panel-body').prepend('<div class="alert alert-danger">' + escapeHtml(m) + '</div>');
+                });
             },
             error: function() {
-                $('#resync-schema-progress').remove();
-                $('#updates-check-results').prepend(
-                    '<div class="alert alert-danger"><i class="fa fa-exclamation-triangle"></i> '
-                    + 'Error al re-sincronizar el esquema.</div>'
-                );
+                $('#integrity-report').replaceWith('<div class="alert alert-danger" id="integrity-report">Error al revisar.</div>');
             }
         });
     }
+
+    $(document).on('click', '#btn-repair-integrity', function(e) {
+        e.preventDefault();
+        $(this).prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Corrigiendo…');
+        $.ajax({
+            url: updaterBaseUrl + '&action=repair_integrity&ajax=1',
+            type: 'POST',
+            dataType: 'json',
+            data: { _csrf_token: csrfToken },
+            timeout: 600000,
+            success: function(response) {
+                reviewIntegrity(true, (response && response.messages) || []);
+            },
+            error: function() {
+                reviewIntegrity(true, ['Error al corregir; se muestra lo que queda.']);
+            }
+        });
+    });
 
     function fetchUpdates() {
         if (updatesCheckInProgress) {
@@ -654,9 +672,9 @@ $(document).ready(function() {
         fetchUpdates();
     });
 
-    $('#btn-resync-schema').click(function(e) {
+    $('#btn-review-integrity').click(function(e) {
         e.preventDefault();
-        resyncPluginSchemas();
+        reviewIntegrity(false, []);
     });
 
     function fetchOperationWarnings(callback, extraParams) {

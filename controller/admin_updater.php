@@ -18,6 +18,7 @@
  */
 
 use FSFramework\Core\Plugin\PluginSchemaResyncer;
+use FSFramework\Core\Plugin\PluginIntegrityReviewer;
 use FSFramework\Core\Plugin\PluginUpdateOrderer;
 
 require_once 'base/fs_controller.php';
@@ -248,6 +249,14 @@ class admin_updater extends fs_controller
 
             case 'resync_plugin_schema':
                 $this->actionResyncPluginSchema();
+                break;
+
+            case 'review_integrity':
+                $this->actionReviewIntegrity();
+                break;
+
+            case 'repair_integrity':
+                $this->actionRepairIntegrity();
                 break;
 
             case 'create_backup':
@@ -972,6 +981,67 @@ class admin_updater extends fs_controller
                 'success' => false,
                 'message' => 'Error al re-sincronizar el esquema: ' . $e->getMessage(),
             ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+    }
+
+    /**
+     * «Revisar y corregir», paso 1: informe sin cambios del esquema (núcleo y
+     * plugins activos) y de las comprobaciones de datos de cada plugin.
+     * JSON {success, items: list<{origen, tipo, tabla, mensaje, sql}>}.
+     */
+    private function actionReviewIntegrity()
+    {
+        header('Content-Type: application/json; charset=UTF-8');
+
+        try {
+            if (!$this->requireCsrf()) {
+                echo json_encode(['success' => false, 'message' => 'Token CSRF inválido. Recarga la página e inténtalo de nuevo.'], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+
+            $items = PluginIntegrityReviewer::review(array_values($GLOBALS['plugins'] ?? []), FS_FOLDER);
+            echo json_encode(['success' => true, 'items' => $items], JSON_UNESCAPED_UNICODE);
+            exit;
+        } catch (\Throwable $e) {
+            echo json_encode(['success' => false, 'message' => 'Error al revisar: ' . $e->getMessage()], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+    }
+
+    /**
+     * «Revisar y corregir», paso 2: sincroniza las tablas del núcleo y re-sincroniza
+     * los plugins activos (tablas + migraciones de Init). Los instalados pero no
+     * activos no se tocan: crearles tablas resucitaría tablas ya migradas.
+     * JSON {success, messages}.
+     */
+    private function actionRepairIntegrity()
+    {
+        header('Content-Type: application/json; charset=UTF-8');
+
+        try {
+            if (!$this->requireCsrf()) {
+                echo json_encode(['success' => false, 'message' => 'Token CSRF inválido. Recarga la página e inténtalo de nuevo.'], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+
+            require_once FS_FOLDER . '/base/fs_schema.php';
+            $core = \fs_schema::syncPluginTables(FS_FOLDER . '/model/table');
+            $messages = array_map(static fn (string $e): string => 'Núcleo: ' . $e, $core['errors']);
+
+            $result = PluginSchemaResyncer::resyncInstalled(
+                $this->plugin_manager,
+                null,
+                null,
+                null,
+                array_values($GLOBALS['plugins'] ?? [])
+            );
+            $messages = array_merge($messages, $result['messages']);
+
+            echo json_encode(['success' => $messages === [], 'messages' => $messages], JSON_UNESCAPED_UNICODE);
+            exit;
+        } catch (\Throwable $e) {
+            echo json_encode(['success' => false, 'messages' => ['Error al corregir: ' . $e->getMessage()]], JSON_UNESCAPED_UNICODE);
             exit;
         }
     }
