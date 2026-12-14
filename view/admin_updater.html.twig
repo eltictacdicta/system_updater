@@ -1659,8 +1659,8 @@ $(document).ready(function() {
 });
 </script>
 
-<!-- Resumable.js para subida por chunks -->
-<script{{ fsc.script_nonce_attr|raw }} type="text/javascript" src="https://cdn.jsdelivr.net/npm/resumablejs@1.1.0/resumable.min.js"></script>
+<!-- Subida por trozos del core (FsChunkedUpload, view/js/fs-chunked-upload.js) -->
+<script{{ fsc.script_nonce_attr|raw }} type="text/javascript" src="view/js/fs-chunked-upload.js"></script>
 
 <script{{ fsc.script_nonce_attr|raw }} type="text/javascript">
 $(document).ready(function() {
@@ -1668,10 +1668,10 @@ $(document).ready(function() {
     // BACKUP UPLOAD FUNCTIONALITY
     // ========================================
     
-    // Verificar que Resumable esté disponible
-    if (typeof Resumable === 'undefined') {
-        console.error('Resumable.js no está cargado');
-        $('#backup-upload-status').html('<span class="text-danger"><i class="fa fa-exclamation-triangle"></i> Error: Resumable.js no está disponible</span>');
+    // Subida por trozos del core: un core anterior a fs-chunked-upload.js no la trae.
+    if (typeof FsChunkedUpload === 'undefined') {
+        console.error('fs-chunked-upload.js no está cargado');
+        $('#backup-upload-status').html('<span class="text-danger"><i class="fa fa-exclamation-triangle"></i> Error: la subida por trozos no está disponible (actualiza el núcleo)</span>');
         return;
     }
     
@@ -1686,8 +1686,8 @@ $(document).ready(function() {
 
     var uploadCsrfToken = $('meta[name="csrf-token"]').attr('content') || '';
     
-    // Configurar Resumable.js
-    var r = new Resumable({
+    // Configurar la subida por trozos
+    var r = new FsChunkedUpload({
         target: '{{ fsc.url()|raw }}',
         chunkSize: 10 * 1024 * 1024, // 10MB por chunk
         simultaneousUploads: 3,
