@@ -386,8 +386,8 @@ $(document).ready(function() {
             html += '<p class="small" style="margin-bottom: 10px;">';
             html += 'La actualización se preparará primero y el reemplazo final se realizará desde el cargador externo para evitar sobrescribir el plugin mientras se está ejecutando.';
             html += '</p>';
-            html += '<a href="' + updaterBaseUrl + '&action=prepare_updater_update" class="btn btn-danger btn-sm" data-confirm-message="¿Preparar y aplicar la actualización del plugin system_updater? El intercambio final se hará desde updater.php para mantener la estabilidad.">';
-            html += '<i class="fa fa-sync"></i> Actualizar Actualizador</a></div>';
+            html += '<form method="post" action="' + updaterBaseUrl + '&action=prepare_updater_update"><input type="hidden" name="_csrf_token" value="' + escapeAttr(csrfToken) + '"><button type="submit" class="btn btn-danger btn-sm" data-confirm-message="¿Preparar y aplicar la actualización del plugin system_updater? El intercambio final se hará desde updater.php para mantener la estabilidad.">';
+            html += '<i class="fa fa-sync"></i> Actualizar Actualizador</button></form></div>';
         } else if (!updates.updater_pending) {
             html += '<div class="alert alert-success"><i class="fa fa-check"></i> El plugin actualizador está actualizado (v' + escapeHtml(updaterVersion) + ')</div>';
         }
@@ -457,9 +457,9 @@ $(document).ready(function() {
                     actionHtml = '<span class="text-danger">' + escapeHtml(plugin.message || 'No compatible') + '</span>';
                 } else {
                     statusHtml = '<span class="label label-success">Listo</span>';
-                    actionHtml = '<a href="' + updaterBaseUrl + '&action=update_plugin&plugin=' + encodeURIComponent(plugin.name)
-                        + '" class="btn btn-xs btn-primary" data-confirm-message="¿Actualizar ' + escapeAttr(plugin.name) + '?">'
-                        + '<i class="fa fa-sync"></i> Actualizar</a>';
+                    actionHtml = '<form method="post" action="' + updaterBaseUrl + '&action=update_plugin&plugin=' + encodeURIComponent(plugin.name)
+                        + '"><input type="hidden" name="_csrf_token" value="' + escapeAttr(csrfToken) + '"><button type="submit" class="btn btn-xs btn-primary" data-confirm-message="¿Actualizar ' + escapeAttr(plugin.name) + '?">'
+                        + '<i class="fa fa-sync"></i> Actualizar</button></form>';
                 }
 
                 html += '<tr>';
@@ -1615,7 +1615,8 @@ $(document).ready(function() {
             showLoading();
             $.ajax({
                 url: '{{ fsc.url()|raw }}&action=delete_backup_group&base_name=' + encodeURIComponent(baseName) + '&ajax=1',
-                type: 'GET',
+                type: 'POST',
+                data: { _csrf_token: csrfToken },
                 dataType: 'json',
                 success: function(response) {
                     if(response.success) {

@@ -138,6 +138,13 @@ class admin_plugin_store extends fs_controller
     {
         $action = $this->getQueryParam('action') ?: $this->getPostParam('action');
 
+        // requireCsrf() no valida nada en GET: por ese método sólo se recarga la lista.
+        if ($action && $action !== 'refresh' && !$this->request->isMethod('POST')) {
+            $this->errorMessage = 'Esta acción solo acepta peticiones POST.';
+            $this->new_error_msg($this->errorMessage);
+            return;
+        }
+
         switch ($action) {
             case 'download':
                 if (!$this->requireCsrf()) {
@@ -493,7 +500,7 @@ class admin_plugin_store extends fs_controller
 
     private function handleAjaxActions(): void
     {
-        if (!$this->requireCsrf()) {
+        if (!$this->request->isMethod('POST') || !$this->requireCsrf()) {
             $this->sendJson([
                 'success' => false,
                 'message' => 'Token CSRF inválido. Recarga la página e inténtalo de nuevo.',

@@ -223,6 +223,14 @@ class admin_updater extends fs_controller
             return;
         }
 
+        // requireCsrf() no valida nada en GET: sin este filtro un enlace externo
+        // podría lanzar cualquier acción. Por GET sólo las consultas.
+        if (!$this->request->isMethod('POST') && !in_array($action, ['check_updates', 'operation_warnings'], true)) {
+            $this->errorMessage = 'Esta acción solo acepta peticiones POST.';
+            $this->new_error_msg($this->errorMessage);
+            return;
+        }
+
         switch ($action) {
             case 'prepare_updater_update':
                 $this->actionPrepareUpdaterUpdate();
